@@ -1,0 +1,117 @@
+import discord
+from discord.ext import commands, tasks
+from datetime import datetime, timedelta
+import json
+import asyncio
+import os
+
+
+TOKEN = "MTQyNTQ1ODk2MDEwNTk5NjMxOQ.GrWOQ0.wUGrQPJl4JSux0hQOaE0Oz9POmamfU_sVu4yOU"
+PREFIX = "!"
+intents = discord.Intents.all()
+bot = commands.Bot(command_prefix=PREFIX, intents=intents)
+
+
+# ไฟล์เก็บข้อมูล VIP
+DATA_FILE = "vip_data.json"
+
+# โหลดข้อมูล VIP จากไฟล์
+if os.path.exists(DATA_FILE):
+    with open(DATA_FILE, "r") as f:
+        vip_members = json.load(f)
+    # แปลง expire จาก string → datetime
+    for k, v in vip_members.items():
+        v["expire"] = datetime.fromisoformat(v["expire"])
+else:
+    vip_members = {}
+
+def save_data():
+    """บันทึกข้อมูล VIP ลงไฟล์"""
+    to_save = {}
+    for k, v in vip_members.items():
+        to_save[k] = {
+            "role_id": v["role_id"],
+            "expire": v["expire"].isoformat(),
+            "channel_id": v["channel_id"]
+        }
+    with open(DATA_FILE, "w") as f:
+        json.dump(to_save, f, indent=4)
+
+async def schedule_vip_removal(member_id, role_id, expire_time, channel_id):
+    """ตรวจสอบเวลาหมดอายุ และลบยศ"""
+    now = datetime.now()
+    remaining = (expire_time - now).total_seconds()
+
+    channel = bot.get_channel(channel_id)
+    guild = channel.guild if channel else None
+    member = guild.get_member(int(member_id)) if guild else None
+    role = guild.get_role(role_id) if guild else None
+
+    if remaining > 30:
+        await asyncio.sleep(remaining - 30)
+        if member and role in member.roles:
+            await channel.send(f"⚠️ {member.mention} ยศ VIP ของคุณจะหมดอายุในอีก 30 วินาที!")
+
+        remaining = 30  # รออีก 30 วิ
+
+    if remaining > 0:
+        await asyncio.sleep(remaining)
+
+    # เอายศออก
+    if member and role and role in member.roles:
+        await member.remove_roles(role)
+        await channel.send(f"❌ ยศ VIP ของ {member.mention} หมดอายุแล้ว")
+
+    # ลบข้อมูลจาก dict + บันทึกไฟล์
+    vip_members.pop(str(member_id), None)
+    save_data()
+
+
+@bot.event
+async def on_ready():
+    print(f"✅ Logged in as {bot.user}")
+
+    # ตรวจสอบ VIP ที่ค้างไว้ (กรณีบอท Offline)
+    for member_id, data in vip_members.copy().items():
+        bot.loop.create_task(
+            schedule_vip_removal(
+                member_id,
+                data["role_id"],
+                data["expire"],
+                data["channel_id"]
+            )
+        )
+
+
+@bot.command()
+@commands.has_permissions(manage_roles=True)
+async def vip(ctx, member: discord.Member):
+    """ให้ยศ VIP ชั่วคราว (ทดสอบ 3 นาที)"""
+    role_name = "VIP"
+    guild = ctx.guild
+    role = discord.utils.get(guild.roles, name=role_name)
+
+    if not role:
+        role = await guild.create_role(name=role_name, colour=discord.Colour.gold())
+        await ctx.send(f"🔧 สร้างยศ {role_name} ใหม่เรียบร้อย")
+
+    await member.add_roles(role)
+    await ctx.send(f"💎 {member.mention} ได้รับยศ **{role_name}** (ทดสอบ 3 นาที)")
+
+    expire_time = datetime.now() + timedelta(minutes=3)
+    vip_members[str(member.id)] = {
+        "role_id": role.id,
+        "expire": expire_time,
+        "channel_id": ctx.channel.id
+    }
+    save_data()
+
+    # สร้าง task ตรวจสอบเวลา
+    bot.loop.create_task(schedule_vip_removal(member.id, role.id, expire_time, ctx.channel.id))
+
+
+@bot.command()
+async def ping(ctx):
+    await ctx.send("Pong!")
+
+bot.run(TOKEN)
