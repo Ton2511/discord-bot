@@ -3,8 +3,8 @@ from discord.ext import commands
 from datetime import datetime, timedelta
 import json
 import asyncio
-
-TOKEN = "MTQyNTQ1ODk2MDEwNTk5NjMxOQ.GrWOQ0.wUGrQPJl4JSux0hQOaE0Oz9POmamfU_sVu4yOU"
+import os
+TOKEN = os.getenv("TOKEN")
 PREFIX = "!"
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix=PREFIX, intents=intents)
