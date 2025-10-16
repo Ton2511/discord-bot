@@ -1,3 +1,4 @@
 discord.py
 asyncio
-pymongo[srv]==3.6
+pymongo>=4.3.3
+dnspython>=2.3.0
