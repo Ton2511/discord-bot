@@ -13,8 +13,13 @@ PREFIX = "!"
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix=PREFIX, intents=intents)
 
-# เชื่อม MongoDB
-client = MongoClient(MONGO_URI)
+# เชื่อม MongoDB Atlas
+client = MongoClient(
+    MONGO_URI,
+    tls=True,  # บังคับ SSL/TLS
+    tlsAllowInvalidCertificates=True  # ชั่วคราวสำหรับ test บน Render
+)
+
 db = client["discord_bot"]
 members_collection = db["members"]
 
